@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Модель
+ollama_models/
+*.gguf
+
+# Логи и временные файлы
+*.log
+.DS_Store
+
+# Переменные окружения 
+.env
+
+# IDE 
+.vscode/
+.idea/
