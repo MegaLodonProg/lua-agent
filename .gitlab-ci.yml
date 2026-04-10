@@ -1,0 +1,11 @@
+stages:
+    - build
+
+build:
+    stage: build
+    script:
+        - docker build -f docker/Dockerfile -t task-repo:latest .
+    only:
+    - develop
+    - main
+    - merge_requests
