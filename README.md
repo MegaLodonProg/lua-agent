@@ -13,3 +13,11 @@ docker exec -it ollama-cpu ollama pull qwen2.5-coder:1.5b
 
 # 3. Проверить работу
 curl http://localhost:8080/health
+
+# 4. Отправить задачу агенту
+curl -X POST http://localhost:8080/generate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Напиши функцию на Lua, которая складывает два числа",
+    "context": ""
+  }'
