@@ -1,0 +1,15 @@
+# LocalScript Agent
+
+AI-агент для генерации Lua-кода на естественном языке. Работает полностью локально.
+
+## 🚀 Быстрый запуск
+
+```bash
+# 1. Собрать и запустить
+docker compose up -d --build
+
+# 2. Скачать модель (один раз)
+docker exec -it ollama-cpu ollama pull qwen2.5-coder:1.5b
+
+# 3. Проверить работу
+curl http://localhost:8080/health
