@@ -1,4 +1,4 @@
-from llm import generate
+from .llm import generate
 import json
 
 

@@ -1,0 +1,27 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-cpu
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+      - OLLAMA_NUM_THREADS=2
+
+  lua-agent:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: lua-agent-cpu
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_NAME=qwen2.5-coder:1.5b
+      - OLLAMA_URL=http://ollama-cpu:11434/api/generate
+    depends_on:
+      - ollama
+    volumes:
+      - .:/app
+
+volumes:
+  ollama_data:
