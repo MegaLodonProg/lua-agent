@@ -1,39 +1,12 @@
-from .llm import generate
-import json
+# agents/planner.py — упрощённая версия для демо
+# Всегда считает задачу понятной и передаёт её как план
 
-
-def plan(task, context=""):
-    prompt = f"""
-    Ты анализируешь задачу для генерации Lua-кода.
-    
-    Ответь строго в JSON:
-    
-    Если данных достаточно:
-    {{
-      "status": "ok",
-      "plan": "краткий план решения"
-    }}
-    
-    Если данных НЕ хватает:
-    {{
-      "status": "need_info",
-      "questions": ["вопрос1", "вопрос2", "вопрос3"]
-    }}
-    
-    Правила:
-    - максимум 3 вопроса
-    - вопросы конкретные и по делу
-    - не задавай лишнего
-    
-    Контекст:
-    {context}
-    
-    Задача:
-    {task}
+def plan(task: str, context: str = "") -> dict:
     """
-    response = generate(prompt)
-
-    try:
-        return json.loads(response)
-    except json.JSONDecodeError:
-        return {"status": "ok", "plan": response}
+    Демо-режим: всегда возвращаем READY.
+    Для продакшена можно вернуть сложную логику с парсингом STATUS/QUESTIONS.
+    """
+    return {
+        "status": "ok",
+        "plan": f"Создать Lua 5.5 код в формате LowCode для задачи: '{task}'. Использовать wf.vars для переменных, _utils.array для массивов, индексацию с 1, обёртку lua{{...}}lua."
+    }

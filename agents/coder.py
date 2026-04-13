@@ -1,23 +1,9 @@
 from .llm import generate
+from .prompt_loader import format_prompt
 
-
-def generate_code(task, plan):
-    prompt = f"""
-    Ты пишешь Lua 5.5 код для LowCode.
-    
-    Правила:
-    - формат lua{{ }}lua
-    - использовать wf.vars
-    - использовать wf.initVariables
-    - без JsonPath
-    - массивы через _utils.array.new()
-    
-    План:
-    {plan}
-    
-    Задача:
-    {task}
-    
-    Отвечай ТОЛЬКО кодом. Без пояснений.
-    """
-    return generate(prompt)
+def generate_code(task: str, plan: str) -> str:
+    full_prompt = format_prompt(
+        "coder",
+        task_brief=f"План от оркестратора: {plan}\nИсходная задача: {task}"
+    )
+    return generate(full_prompt)
