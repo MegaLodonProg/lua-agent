@@ -4,6 +4,7 @@ import re
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
+from agents.validator import validate_lua_syntax
 
 # Импортием агентов из папки agents
 from agents import planner, coder, reviewer, fixer
@@ -11,7 +12,7 @@ from agents import planner, coder, reviewer, fixer
 app = FastAPI(title="LocalScript Agent", version="1.0")
 
 class TaskRequest(BaseModel):
-    task: str
+    prompt: str
     context: Optional[str] = ""
 
 class TaskResponse(BaseModel):
@@ -33,44 +34,45 @@ def clean_lua_code(text: str) -> str:
 
 @app.post("/generate", response_model=TaskResponse)
 async def generate_code_endpoint(request: TaskRequest):
-    # 1. ПЛАНИРОВАНИЕ
-    plan_result = planner.plan(request.task, request.context)
-    
+    # 1. Планирование
+    plan_result = planner.plan(request.prompt, request.context)
     if plan_result.get("status") == "need_info":
-        return TaskResponse(
-            status="need_info", 
-            questions=plan_result.get("questions", [])
-        )
+        return TaskResponse(status="need_info", questions=plan_result.get("questions", []))
     
     plan_text = plan_result.get("plan", "")
     
-    # 2. ГЕНЕРАЦИЯ И ЦИКЛ ИСПРАВЛЕНИЙ (максимум 2 итерации)
+    # 2. Генерация + цикл исправлений
     code = ""
-    max_iterations = 2  # Ограничение по ТЗ: "хотя бы одна итерация"
+    last_review = ""  # <-- ИНИЦИАЛИЗАЦИЯ ПЕРЕД ЦИКЛОМ (фикс бага)
+    max_iterations = 2
     
     for i in range(max_iterations + 1):
-        # Генерируем код (только на первой итерации или после фидбека)
+        # Генерация или исправление
         if i == 0:
-            raw_code = coder.generate_code(request.task, plan_text)
-            code = clean_lua_code(raw_code)
+            raw = coder.generate_code(request.prompt, plan_text)
         else:
-            # Если были ошибки, просим фиксер исправить
-            raw_code = fixer.fix(code, last_review)
-            code = clean_lua_code(raw_code)
+            raw = fixer.fix(code, last_review)
         
-        # Проверяем код
+        code = clean_lua_code(raw)
+        
+        # Проверка кода
         last_review = reviewer.review(code)
         
-        # Если ревьюер доволен или это последняя попытка — выходим
+        # Если ОК или последняя итерация — возвращаем
         if "OK" in last_review.upper() or i == max_iterations:
-            return TaskResponse(
-                status="ok",
-                code=code,
-                plan=plan_text,
-                iterations=i
-            )
+            # Валидация синтаксиса (опционально, если есть validator)
+            try:
+                from agents.validator import validate_lua_syntax
+                is_valid, msg = validate_lua_syntax(code)
+                if not is_valid and i < max_iterations:
+                    last_review = f"Syntax error: {msg}"
+                    continue  # попробовать исправить
+            except:
+                pass  # validator нет — пропускаем
             
-    # Фоллбэк (на случай ошибок в логике цикла)
+            return TaskResponse(status="ok", code=code, plan=plan_text, iterations=i)
+    
+    # Фоллбэк
     return TaskResponse(status="error", code=code, iterations=max_iterations)
 
 @app.get("/health")
@@ -80,4 +82,4 @@ def health_check():
 if __name__ == "__main__":
     import uvicorn
     # Слушаем все интерфейсы для работы внутри Docker
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8080)
