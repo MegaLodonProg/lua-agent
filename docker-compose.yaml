@@ -1,0 +1,37 @@
+services:
+  ollama:                                  
+    image: ollama/ollama:latest
+    container_name: ollama                   
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  lua-agent:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: lua-agent
+    ports:
+      - "8080:8080"
+    environment:
+      - MODEL_NAME=qwen2.5-coder:1.5b
+      - OLLAMA_URL=http://ollama:11434/api/generate
+      - NUM_CTX=4096
+      - NUM_PREDICT=256
+    depends_on:
+      - ollama
+    volumes:
+      - .:/app
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
