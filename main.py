@@ -118,7 +118,11 @@ async def generate_code_endpoint(request: TaskRequest):
             if clarification_count > max_clarifications:
                 plan_text = p_res.get("plan", f"Задача: {request.prompt}")
                 break
-            return {"status": "need_info", "questions": p_res.get("questions", [])}
+            questions = p_res.get("questions", [])
+            if not isinstance(questions, list):
+                questions = []
+            questions = [str(q) for q in questions][:2]
+            return {"status": "need_info", "questions": questions}
         else:
             plan_text = p_res.get("plan", "")
             break
@@ -140,7 +144,7 @@ async def generate_code_endpoint(request: TaskRequest):
             continue
         
         try:
-            sec_res = security.check_security(code)
+            sec_res = security.quick_check(code)
             status = (sec_res or {}).get("status", "SAFE").strip().upper()
             if status == "UNSAFE":
                 return {"status": "blocked", "message": sec_res.get("message")}
@@ -156,6 +160,14 @@ async def generate_code_endpoint(request: TaskRequest):
             review_status = "PASS"
         
         if review_status == "PASS" or i == max_iterations:
+            try:
+                sec_res = security.check_security(code)
+                status = (sec_res or {}).get("status", "SAFE").strip().upper()
+                if status == "UNSAFE":
+                    return {"status": "blocked", "message": sec_res.get("message")}
+            except:
+                pass
+
             return {
                 "status": "ok",
                 "code": code,
