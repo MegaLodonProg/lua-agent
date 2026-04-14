@@ -10,8 +10,7 @@ def plan(task: str, context: str = "") -> dict:
             "status": "need_info",
             "questions": [
                 "Какие входные данные использовать (wf.vars.*)?",
-                "Что именно должна делать функция?",
-                "Какой результат вернуть?"
+                "Что именно должна делать функция?"
             ]
         }
     
@@ -49,7 +48,8 @@ def plan(task: str, context: str = "") -> dict:
         q_match = re.search(r'QUESTIONS:\s*\[(.*?)\]', response, re.DOTALL | re.IGNORECASE)
         if q_match:
             questions = [q.strip().strip('"\'') for q in q_match.group(1).split(',') if q.strip()]
-        return {"status": "need_info", "questions": questions or ["Уточните детали задачи"]}
+        questions = questions or ["Уточните детали задачи"]
+        return {"status": "need_info", "questions": questions[:2]}
     
     # Ищем TASK_BRIEF или берём весь ответ
     brief_match = re.search(r'TASK_BRIEF:\s*(.*?)(?=\n[A-Z]+:|$)', response, re.DOTALL | re.IGNORECASE)
