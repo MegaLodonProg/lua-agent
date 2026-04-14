@@ -1,4 +1,3 @@
-# main.py — старый + фиксы
 import os
 import re
 import json
@@ -6,14 +5,29 @@ import logging
 import time
 import uuid
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List
 
 from agents import planner, coder, reviewer, fixer, security
 from agents.validator import validate_lua_syntax
+from logging_setup import setup_logging
 
+# Настройка логирования
+setup_logging()
+logger = logging.getLogger("localscript")
 
 app = FastAPI(title="LocalScript Agent")
+
+# CORS (для веб-интерфейса)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 class TaskRequest(BaseModel):
     prompt: str
@@ -33,21 +47,16 @@ def clean_lua_code(text: str) -> str:
     
     text = text.strip()
     
-    # 1. Убираем markdown-обёртку
     match = re.search(r"```lua\s*(.*?)\s*```", text, re.DOTALL)
     if match:
         text = match.group(1).strip()
     
-    # 2. Полностью удаляем ВСЕ внешние обёртки (цикл до упора)
     while True:
         old = text
-        # Двойные: lua{{ ... }}lua
         if text.startswith("lua{{") and text.endswith("}}lua"):
             text = text[5:-5].strip()
-        # Одинарные: lua{ ... }lua
         elif text.startswith("lua{") and text.endswith("}lua"):
             text = text[4:-4].strip()
-        # "Хвосты" от множественных обёрток
         elif text.endswith("}lua}lua"):
             text = text[:-8].strip()
         elif text.endswith("}}lua"):
@@ -61,16 +70,13 @@ def clean_lua_code(text: str) -> str:
         if text == old:
             break
     
-    # 3. Чистим от комментариев
     lines = [l.strip() for l in text.split('\n') 
              if l.strip() and not l.strip().startswith('--') and not l.strip().startswith('#')]
     clean = '\n'.join(lines) if lines else text.strip()
     
-    # 4. Убираем остатки обёрток внутри
     clean = re.sub(r'^lua\{', '', clean)
     clean = re.sub(r'\}lua$', '', clean)
     
-    # 5. Оборачиваем ОДИН раз
     return f"lua{{{clean}}}lua"
 
 def enforce_lowcode_format(code: str, context: str = "") -> str:
@@ -78,20 +84,16 @@ def enforce_lowcode_format(code: str, context: str = "") -> str:
     if not code:
         return "lua{}lua"
     
-    # Убираем двойные обёртки
     while "lua{lua{" in code:
         code = code.replace("lua{lua{", "lua{").replace("}}lua", "}lua")
     
-    # Если в контексте есть wf.vars.* — заменяем параметры на прямые обращения
     if context and "wf.vars." in context:
         code = re.sub(r'function\s+\w+\s*\([^)]*\)', r'function calculate()', code)
         if "wf.vars.a" in context and "wf.vars.b" in context:
             code = re.sub(r'\breturn\s+a\s*\+\s*b\b', 'return wf.vars.a + wf.vars.b', code)
     
-    # Убираем print()
     code = re.sub(r'\s*print\([^)]*\)\s*', '', code)
     
-    # Гарантируем обёртку
     if not code.strip().startswith("lua{"):
         code = f"lua{{{code.strip()}}}lua"
     
@@ -101,6 +103,8 @@ def enforce_lowcode_format(code: str, context: str = "") -> str:
 async def generate_code_endpoint(request: TaskRequest):
     request_id = uuid.uuid4().hex[:8]
     started_at = time.perf_counter()
+    
+    logger.info("generate: request id=%s prompt=%s", request_id, request.prompt[:50])
     
     # === Clarification loop ===
     max_clarifications = 2
@@ -128,14 +132,13 @@ async def generate_code_endpoint(request: TaskRequest):
         raw = coder.generate_code(request.prompt, plan_text) if i == 0 else fixer.fix(code, last_review)
         
         code = clean_lua_code(raw)
-        code = enforce_lowcode_format(code, request.context)  # <-- НОВАЯ СТРОКА
+        code = enforce_lowcode_format(code, request.context)
         
         is_valid, msg = validate_lua_syntax(code)
         if not is_valid:
             last_review = f"Syntax Error: {msg}"
             continue
         
-        # Безопасность (с защитой от краша)
         try:
             sec_res = security.check_security(code)
             status = (sec_res or {}).get("status", "SAFE").strip().upper()
@@ -144,17 +147,14 @@ async def generate_code_endpoint(request: TaskRequest):
         except:
             pass
         
-        # Review (с защитой от пробелов в ключах)
         try:
             raw_review = reviewer.review(code, plan_text)
             review_json = reviewer.parse_review_response(raw_review)
-            # Чистим ключи от пробелов
             review_json = {k.strip(): v for k, v in review_json.items()} if review_json else {}
             review_status = (review_json.get("status") or "PASS").strip().upper()
         except:
             review_status = "PASS"
         
-        # СТАРАЯ ЛОГИКА: возвращаем ok даже на последней итерации
         if review_status == "PASS" or i == max_iterations:
             return {
                 "status": "ok",
@@ -170,8 +170,18 @@ async def generate_code_endpoint(request: TaskRequest):
 
 @app.get("/health")
 def health():
+    logger.debug("health: ok")
     return {"status": "running"}
+
+@app.get("/", response_class=HTMLResponse)
+def read_index():
+    try:
+        with open("static/index.html", "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    except FileNotFoundError:
+        return HTMLResponse(content="<h1>LocalScript Agent</h1><p>Web interface not found. Use /generate endpoint.</p>")
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8080)
+    log_level = os.getenv("LOG_LEVEL", "info").lower()
+    uvicorn.run(app, host="0.0.0.0", port=8080, log_level=log_level)
