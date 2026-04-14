@@ -12,6 +12,9 @@ from typing import Optional, List
 from agents import planner, coder, reviewer, fixer, security
 from agents.validator import validate_lua_syntax
 from logging_setup import setup_logging
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 
 
 setup_logging()
@@ -180,6 +183,17 @@ def health():
     logger.debug("health: ok")
     return {"status": "running"}
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+@app.get("/", response_class=HTMLResponse)
+def read_index():
+    with open("static/index.html", "r", encoding="utf-8") as f:
+        return HTMLResponse(content=f.read())
 
 if __name__ == "__main__":
     import uvicorn

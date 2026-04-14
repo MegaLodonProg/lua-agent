@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalScript Chat</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, Arial, sans-serif;
+      background: #f3f6fb;
+      color: #111827;
+    }
+
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      gap: 16px;
+    }
+
+    .header {
+      background: white;
+      border-radius: 18px;
+      padding: 18px 22px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+
+    .header p {
+      margin: 8px 0 0;
+      color: #6b7280;
+      font-size: 14px;
+    }
+
+    .chat {
+      flex: 1;
+      overflow-y: auto;
+      background: white;
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .empty {
+      margin: auto;
+      text-align: center;
+      color: #6b7280;
+      font-size: 15px;
+    }
+
+    .message {
+      max-width: 82%;
+      padding: 14px 16px;
+      border-radius: 18px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .user {
+      align-self: flex-end;
+      background: #2563eb;
+      color: white;
+      border-bottom-right-radius: 6px;
+    }
+
+    .assistant {
+      align-self: flex-start;
+      background: #eef2ff;
+      color: #111827;
+      border-bottom-left-radius: 6px;
+    }
+
+    .meta {
+      font-size: 12px;
+      opacity: 0.7;
+      margin-bottom: 8px;
+    }
+
+    .code {
+      margin-top: 10px;
+      background: #111827;
+      color: #f9fafb;
+      padding: 14px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .composer {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .input-wrap {
+      background: white;
+      border-radius: 18px;
+      padding: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 90px;
+      max-height: 220px;
+      resize: vertical;
+      border: none;
+      outline: none;
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status {
+      font-size: 13px;
+      color: #6b7280;
+    }
+
+    button {
+      border: none;
+      background: #2563eb;
+      color: white;
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-size: 15px;
+      cursor: pointer;
+      min-width: 130px;
+      transition: 0.2s ease;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    button:disabled {
+      background: #93c5fd;
+      cursor: not-allowed;
+    }
+
+    .review {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #4b5563;
+      background: rgba(255,255,255,0.65);
+      padding: 8px 10px;
+      border-radius: 10px;
+    }
+
+    @media (max-width: 700px) {
+      .app {
+        padding: 10px;
+      }
+
+      .composer {
+        grid-template-columns: 1fr;
+      }
+
+      .message {
+        max-width: 100%;
+      }
+
+      button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>LocalScript Chat</h1>
+      <p>Локальный интерфейс для отправки запросов в агент на FastAPI</p>
+    </div>
+
+    <div class="chat" id="chat">
+      <div class="empty" id="emptyState">
+        Напиши задачу, например:<br><br>
+        <b>Из полученного списка email получи последний</b>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="input-wrap">
+        <textarea id="promptInput" placeholder="Введите запрос для агента..."></textarea>
+        <div class="actions">
+          <div class="status" id="statusText">Готов к отправке</div>
+        </div>
+      </div>
+      <button id="sendBtn">Отправить</button>
+    </div>
+  </div>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const emptyState = document.getElementById("emptyState");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const statusText = document.getElementById("statusText");
+
+    function removeEmpty() {
+      if (emptyState) {
+        emptyState.remove();
+      }
+    }
+
+    function addMessage(role, text, options = {}) {
+      removeEmpty();
+
+      const msg = document.createElement("div");
+      msg.className = `message ${role}`;
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = role === "user" ? "Ты" : "Агент";
+
+      const body = document.createElement("div");
+      body.textContent = text;
+
+      msg.appendChild(meta);
+      msg.appendChild(body);
+
+      if (options.code) {
+        const pre = document.createElement("pre");
+        pre.className = "code";
+        pre.textContent = options.code;
+        msg.appendChild(pre);
+      }
+
+      if (options.review) {
+        const review = document.createElement("div");
+        review.className = "review";
+        review.textContent = `Review: ${options.review}`;
+        msg.appendChild(review);
+      }
+
+      chat.appendChild(msg);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function setLoading(isLoading) {
+      sendBtn.disabled = isLoading;
+      promptInput.disabled = isLoading;
+      statusText.textContent = isLoading ? "Отправка запроса..." : "Готов к отправке";
+    }
+
+    async function sendMessage() {
+      const prompt = promptInput.value.trim();
+      if (!prompt) return;
+
+      addMessage("user", prompt);
+      promptInput.value = "";
+      setLoading(true);
+
+      try {
+        const response = await fetch("/generate", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            prompt: prompt,
+            context: ""
+          })
+        });
+
+        const rawText = await response.text();
+
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          addMessage("assistant", `Сервер вернул не JSON. HTTP ${response.status}`, {
+            code: rawText
+          });
+          return;
+        }
+
+        if (!response.ok) {
+          addMessage("assistant", `Ошибка сервера. HTTP ${response.status}`, {
+            code: JSON.stringify(data, null, 2)
+          });
+          return;
+        }
+
+        if (data.status === "ok") {
+          addMessage("assistant", `Код сгенерирован. Итераций: ${data.iterations ?? 0}`, {
+            code: data.code || "",
+            review: data.review || ""
+          });
+        } else if (data.status === "need_info") {
+          const questions = Array.isArray(data.questions) ? data.questions.join("\n") : "Нужны уточнения";
+          addMessage("assistant", "Агенту не хватило информации.", {
+            code: questions
+          });
+        } else if (data.status === "blocked") {
+          addMessage("assistant", "Запрос заблокирован проверкой безопасности.", {
+            code: data.message || "Нет подробностей"
+          });
+        } else {
+          addMessage("assistant", `Неожиданный статус: ${data.status || "unknown"}`, {
+            code: JSON.stringify(data, null, 2)
+          });
+        }
+      } catch (error) {
+        addMessage("assistant", "Не удалось подключиться к backend.", {
+          code: String(error)
+        });
+      } finally {
+        setLoading(false);
+        promptInput.focus();
+      }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+
+    promptInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+      }
+    });
+  </script>
+</body>
+</html>
