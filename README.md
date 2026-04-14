@@ -32,3 +32,6 @@ docker compose logs -f lua-agent
 # Вариант A: разово
 LOG_LEVEL=DEBUG docker compose up -d --build
 # Вариант B: отредактировать docker-compose.yaml (LOG_LEVEL=DEBUG) и пересобрать
+
+# 6. У нас есть веб-версия)
+Зайдите на сайт http://localhost:8080
