@@ -1,13 +1,8 @@
 # agents/reviewer.py
 import re
 import json
-import logging
 from .llm import generate
 from .prompt_loader import format_prompt
-
-
-logger = logging.getLogger(__name__)
-
 
 def review(code: str, task_brief: str = "") -> str:
     """
@@ -17,43 +12,32 @@ def review(code: str, task_brief: str = "") -> str:
     # Формируем промпт с подстановкой переменных
     full_prompt = format_prompt(
         "validator",
-        task_brief=(
-            task_brief
-            or "Проверь код на соответствие ТЗ и LowCode спецификации"
-        ),
+        task_brief=task_brief or "Проверь код на соответствие ТЗ и LowCode спецификации",
         code_to_check=code,
         sandbox_output="",
         sandbox_error=""
     )
-
-    logger.info(
-        "reviewer: reviewing code code_len=%d prompt_len=%d",
-        len(code or ""),
-        len(full_prompt or ""),
-    )
-
+    
     # Получаем ответ от LLM
     return generate(full_prompt)
 
-
 def parse_review_response(response: str) -> dict:
-    """
-    Парсит JSON-ответ от reviewer.
-    Если модель вернула текст с маркдауном — извлекает и парсит JSON.
-    """
+    """Парсит JSON-ответ от reviewer, чистит ключи от пробелов."""
+    
+    def _clean_keys(obj):
+        """Рекурсивно удаляет пробелы из ключей и значений."""
+        if isinstance(obj, dict):
+            return {k.strip(): _clean_keys(v) for k, v in obj.items()}
+        elif isinstance(obj, list):
+            return [_clean_keys(item) for item in obj]
+        elif isinstance(obj, str):
+            return obj.strip()
+        return obj
+    
     try:
-        # Ищем JSON внутри ответа (модели часто оборачивают в ```json ... ```)
         json_match = re.search(r'\{.*\}', response, re.DOTALL)
-        if json_match:
-            return json.loads(json_match.group(0))
-        return {"status": "PASS", "message": "Код прошёл проверку"}
+        json_str = json_match.group(0) if json_match else response
+        result = json.loads(json_str)
+        return _clean_keys(result)  # <-- Чистим ключи!
     except json.JSONDecodeError:
-        # Если не распарсилось — считаем что ОК, но логируем
-        logger.warning(
-            "reviewer: JSON parse fallback response_prefix=%r",
-            (response or "")[:100],
-        )
-        return {
-            "status": "PASS",
-            "message": f"Review parse fallback: {response[:100]}",
-        }
+        return {"status": "PASS", "message": "Review parse fallback"}

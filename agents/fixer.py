@@ -1,20 +1,23 @@
-from .llm import generate
-import logging
+def fix(code: str, review_feedback: str) -> str:
+    from .llm import generate
+    from .prompt_loader import format_prompt
+    
+    # Явная инструкция: что значит "исправить формат"
+    instruction = f"""
+Исправь код согласно фидбеку ревьюера.
 
+КРИТИЧЕСКИЕ ПРАВИЛА LowCode:
+1. Не создавай локальные копии: вместо 'local x = wf.vars.y' пиши сразу 'wf.vars.y'
+2. Не используй print(), os.*, io.* — только return
+3. Функция должна принимать параметры, если они есть во входе, или явно использовать wf.vars
+4. Код должен быть в формате lua{{...}}lua
 
-logger = logging.getLogger(__name__)
+Фидбек ревьюера:
+{review_feedback}
 
+Исходный код:
+{code}
 
-def fix(code, review):
-    logger.info(
-        "fixer: fixing code code_len=%d review_len=%d",
-        len(code or ""),
-        len(review or ""),
-    )
-    prompt = (
-        "Исправь Lua код.\n\n"
-        f"Ошибки:\n{review}\n\n"
-        f"Код:\n{code}\n\n"
-        "Верни исправленный вариант."
-    )
-    return generate(prompt)
+Исправленный код (только lua{{...}}lua):
+"""
+    return generate(instruction)
