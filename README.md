@@ -9,7 +9,7 @@ AI-агент для генерации Lua-кода на естественно
 docker compose up -d --build
 
 # 2. Скачать модель (один раз)
-docker compose exec -it ollama ollama pull qwen2.5-coder:1.5b
+docker compose exec -it ollama ollama pull qwen2.5-coder:7b-instruct-q4_K_M
 
 # Если в логах lua-agent видишь 404 от Ollama — почти всегда это значит,
 # что модель ещё не скачана (проверь шаг 2).
@@ -24,6 +24,10 @@ curl -X POST http://localhost:8080/generate \
     "prompt": "Напиши функцию на Lua, которая складывает два числа",
     "context": ""
   }'
+
+# 4. Нормальный диалог в терминале (интерактивный CLI)
+# Если модель тяжёлая и генерация занимает минуты — увеличь таймаут.
+docker compose exec -it lua-agent python cli_chat.py --timeout 900
 
 # 5. Посмотреть логи пайплайна (plan → code → validate → security → review → fix)
 docker compose logs -f lua-agent
